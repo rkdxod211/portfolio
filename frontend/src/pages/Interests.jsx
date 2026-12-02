@@ -157,10 +157,7 @@ export default function Interests() {
                         <p className="int-why">{item.why}</p>
                         <ul className="int-focus">
                             {item.focus.map((f, k) => (
-                                <li key={f.lead} style={{ '--k': k }}>
-                                    <span className="int-focus-lead">{f.lead}</span>
-                                    {f.rest && <span className="int-focus-rest">{f.rest}</span>}
-                                </li>
+                                <li key={f} style={{ '--k': k }}>{f}</li>
                             ))}
                         </ul>
                     </div>

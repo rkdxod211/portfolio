@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 // Marker drawings for the Interests section, drawn by scroll position.
 // Each visual takes `p` (0 = blank, 1 = fully drawn) and `live` (fully drawn
@@ -9,7 +9,7 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const seg = (p, a, b) => clamp01((p - a) / (b - a));
 
 // A stroke that draws itself. Hidden outright at 0 so round caps don't leave a dot.
-function Ink({ p, a, b, className = '', ...rest }) {
+function Ink({ p, a, b, className = '', style, ...rest }) {
     const s = seg(p, a, b);
     return (
         <path
@@ -17,7 +17,7 @@ function Ink({ p, a, b, className = '', ...rest }) {
             strokeDasharray="1 1"
             strokeDashoffset={1 - s}
             className={`iv-ink ${className}`}
-            style={{ opacity: s > 0 ? 1 : 0 }}
+            style={{ opacity: s > 0 ? 1 : 0, ...style }}
             {...rest}
         />
     );
@@ -51,63 +51,76 @@ function Label({ p, a, b, x, y, size = 26, accent = false, children, anchor }) {
 
 const circlePath = (cx, cy, r) => `M${cx - r} ${cy} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0`;
 
-/* ---------- Security & Privacy: a lattice and a lock ---------- */
 
-const ORIGIN = [170, 225];
-const B1 = [62, 14];
-const B2 = [22, 58];
-const LATTICE = (() => {
-    const pts = [];
-    for (let a = -4; a <= 5; a++) {
-        for (let b = -4; b <= 3; b++) {
-            const x = ORIGIN[0] + a * B1[0] + b * B2[0];
-            const y = ORIGIN[1] + a * B1[1] + b * B2[1];
-            const inLock = x > 330 && y > 220;
-            if (x > 24 && x < 456 && y > 70 && y < 380 && !inLock) {
-                pts.push({ x, y, d: Math.hypot(x - ORIGIN[0], y - ORIGIN[1]) });
-            }
-        }
-    }
-    const max = Math.max(...pts.map(q => q.d));
-    return pts.map(q => ({ ...q, t: q.d / max }));
-})();
+/* ---------- Security & Privacy: an AES round, and Shor's period finding ---------- */
+
+// Round 1 of AES-128 on the textbook example (plaintext "Two One Nine Two",
+// key "Thats my Kung Fu"), bytes in column-major order. The last state matches
+// the published test vector.
+const AES_STAGES = [
+    ['Input ⊕ K₀', '00 1F 0E 54 3C 4E 08 59 6E 22 1B 0B 47 74 31 1A'],
+    ['SubBytes', '63 C0 AB 20 EB 2F 30 CB 9F 93 AF 2B A0 92 C7 A2'],
+    ['ShiftRows', '63 2F AF A2 EB 93 C7 20 9F 92 AB CB A0 C0 30 2B'],
+    ['MixColumns', 'BA 75 F4 7A 84 A4 8D 32 E8 8D 06 0E 1B 40 7D 5D'],
+    ['AddRoundKey', '58 47 08 8B 15 B6 1C BA 59 D4 E2 E8 CD 39 DF CE']
+].map(([name, hex]) => ({ name, bytes: hex.split(' ') }));
+
+// Shor for N = 15, a = 7: f(x) = 7^x mod 15 repeats with period r = 4,
+// and gcd(7^2 ± 1, 15) gives the factors 3 and 5.
+const SHOR = Array.from({ length: 12 }, (_, x) => [1, 7, 4, 13][x % 4]);
 
 function SecurityVisual({ p, live }) {
-    const [ox, oy] = ORIGIN;
-    const lock = seg(p, 0.86, 1);
+    // Scroll walks through the round; once drawn it keeps cycling.
+    const [tick, setTick] = useState(0);
+    useEffect(() => {
+        if (!live) return undefined;
+        const id = setInterval(() => setTick(t => t + 1), 1100);
+        return () => clearInterval(id);
+    }, [live]);
+    const scrolled = Math.min(4, Math.floor(seg(p, 0.08, 0.6) * 5));
+    const stage = live ? (4 + tick) % 5 : scrolled;
+    const { bytes } = AES_STAGES[stage];
+
     return (
         <g className={live ? 'iv-live' : ''}>
-            <Label p={p} a={0.5} b={0.7} x={28} y={44} size={30}>Λ = {'{'} z₁b₁ + z₂b₂ : z ∈ ℤ² {'}'}</Label>
-            {LATTICE.map((q, i) => (
-                <circle
-                    key={i}
-                    cx={q.x}
-                    cy={q.y}
-                    r={4}
-                    className="iv-dot iv-twinkle"
-                    style={{ opacity: seg(p, q.t * 0.3, q.t * 0.3 + 0.12), animationDelay: `${(i % 7) * 0.4}s` }}
+            <Label p={p} a={0} b={0.1} x={24} y={30} size={19}>AES-128 · round 1</Label>
+            {bytes.map((b, i) => {
+                const c = i >> 2;
+                const r = i & 3;
+                const x = 24 + c * 46;
+                const y = 44 + r * 40;
+                return (
+                    <g key={i} style={{ opacity: seg(p, i * 0.005, 0.05 + i * 0.005) }}>
+                        <rect x={x} y={y} width={42} height={35} rx={7} className={`iv-cell${stage === 2 && r > 0 ? ' hot' : ''}`} />
+                        <text key={`${stage}-${b}`} x={x + 21} y={y + 23} textAnchor="middle" className="iv-byte">{b}</text>
+                    </g>
+                );
+            })}
+            {AES_STAGES.map((st, k) => (
+                <g key={st.name} style={{ opacity: seg(p, 0.06 + k * 0.04, 0.14 + k * 0.04) }}>
+                    <circle cx={232} cy={58 + k * 31} r={k === stage ? 6 : 4} className={`iv-step${k === stage ? ' on' : k < stage ? ' done' : ''}`} />
+                    <text x={248} y={64 + k * 31} className={`iv-step-label${k === stage ? ' on' : ''}`}>{st.name}</text>
+                </g>
+            ))}
+            <path d="M232 64 V 182" className="iv-ink iv-dashed" style={{ opacity: seg(p, 0.1, 0.2) }} />
+
+            <Label p={p} a={0.4} b={0.5} x={24} y={262} size={19}>Shor · f(x) = 7ˣ mod 15</Label>
+            <Ink p={p} a={0.42} b={0.52} d="M20 372 H 452" />
+            {SHOR.map((v, x) => (
+                <rect
+                    key={x}
+                    x={24 + x * 36}
+                    y={372 - v * 6.2}
+                    width={24}
+                    height={v * 6.2}
+                    rx={4}
+                    className="iv-bar"
+                    style={{ opacity: seg(p, 0.46 + x * 0.025, 0.52 + x * 0.025), animationDelay: `${(x % 4) * 0.22}s` }}
                 />
             ))}
-            {/* Shortest vector ball */}
-            <path d={circlePath(ox, oy, 66)} className="iv-ink iv-dashed iv-ring" style={{ opacity: seg(p, 0.62, 0.74) }} />
-            {/* Basis vectors */}
-            <Ink p={p} a={0.34} b={0.48} className="accent" d={`M${ox} ${oy} L${ox + B1[0]} ${oy + B1[1]}`} />
-            <Ink p={p} a={0.46} b={0.52} className="accent" d={`M${ox + B1[0] - 12} ${oy + B1[1] - 10} L${ox + B1[0]} ${oy + B1[1]} L${ox + B1[0] - 14} ${oy + B1[1] + 6}`} />
-            <Ink p={p} a={0.42} b={0.56} className="accent" d={`M${ox} ${oy} L${ox + B2[0]} ${oy + B2[1]}`} />
-            <Ink p={p} a={0.54} b={0.6} className="accent" d={`M${ox + B2[0] - 12} ${oy + B2[1] - 8} L${ox + B2[0]} ${oy + B2[1]} L${ox + B2[0] + 4} ${oy + B2[1] - 14}`} />
-            <Label p={p} a={0.5} b={0.62} x={ox + B1[0] + 8} y={oy + B1[1] - 6} size={24} accent>b₁</Label>
-            <Label p={p} a={0.56} b={0.66} x={ox + B2[0] - 34} y={oy + B2[1] + 18} size={24} accent>b₂</Label>
-            <Label p={p} a={0.7} b={0.82} x={ox - 120} y={oy - 84} size={22}>shortest vector?</Label>
-            <Ink p={p} a={0.74} b={0.82} d={`M${ox - 70} ${oy - 76} C ${ox - 50} ${oy - 70}, ${ox - 40} ${oy - 60}, ${ox - 34} ${oy - 46}`} />
-
-            {/* Padlock: the shackle drops shut at the end */}
-            <g transform="translate(352 236)">
-                <Ink p={p} a={0.66} b={0.8} d="M0 50 H 84 V 128 H 0 Z" />
-                <g style={{ transform: `translateY(${(1 - lock) * -22}px)` }}>
-                    <Ink p={p} a={0.76} b={0.88} d="M16 50 V 30 A 26 26 0 0 1 68 30 V 50" />
-                </g>
-                <Ink p={p} a={0.86} b={0.92} d={`${circlePath(42, 82, 8)} M42 90 L42 106`} />
-            </g>
+            <Ink p={p} a={0.8} b={0.88} className="accent" d="M24 381 V 387 H 156 V 381" />
+            <Label p={p} a={0.84} b={0.92} x={168} y={393} size={18} accent>period r = 4</Label>
+            <Label p={p} a={0.88} b={1} x={456} y={262} size={19} anchor="end" accent>gcd(7² ± 1, 15) → 3 × 5</Label>
         </g>
     );
 }
@@ -121,7 +134,7 @@ function QuantumVisual({ p, live }) {
         <g className={live ? 'iv-live' : ''}>
             {WIRES.map((y, i) => (
                 <g key={y}>
-                    <Label p={p} a={0.02 + i * 0.05} b={0.14 + i * 0.05} x={26} y={y + 9} size={28}>|0⟩</Label>
+                    <Label p={p} a={0.02 + i * 0.05} b={0.14 + i * 0.05} x={26} y={y + 8} size={22}>|0⟩</Label>
                     <Ink p={p} a={0.04 + i * 0.06} b={0.3 + i * 0.06} d={`M74 ${y} H 450`} />
                 </g>
             ))}
@@ -134,7 +147,7 @@ function QuantumVisual({ p, live }) {
             {/* Hadamard on the first qubit */}
             <Pop p={p} a={0.32} b={0.44}>
                 <rect x={120} y={WIRES[0] - 22} width={44} height={44} rx={6} className="iv-gate" />
-                <text x={142} y={WIRES[0] + 10} className="iv-text accent" fontSize={30} textAnchor="middle">H</text>
+                <text x={142} y={WIRES[0] + 10} className="iv-text accent" fontSize={24} textAnchor="middle">H</text>
             </Pop>
 
             {/* CNOT 0 -> 1 and 1 -> 2 */}
@@ -161,116 +174,213 @@ function QuantumVisual({ p, live }) {
                 </Pop>
             ))}
 
-            <Label p={p} a={0.86} b={1} x={240} y={366} size={30} anchor="middle" accent>
+            <Label p={p} a={0.86} b={1} x={240} y={366} size={22} anchor="middle" accent>
                 (|000⟩ + |111⟩) / √2
             </Label>
         </g>
     );
 }
 
-/* ---------- Optimisation: a linear program ---------- */
+/* ---------- Optimisation: gradient descent on a 3D loss surface ---------- */
 
-const POLY = [[60, 340], [60, 150], [190, 95], [330, 170], [390, 340]];
-const OPT = [190, 95];
+const surf = (x, y) => 0.5 * (x * x + y * y)
+    - 0.6 * Math.exp(-((x - 0.35) ** 2 + (y - 0.3) ** 2) / 0.1)
+    - 0.35 * Math.exp(-((x + 0.5) ** 2 + (y + 0.45) ** 2) / 0.06)
+    + 0.06 * Math.sin(4 * x) * Math.cos(4 * y);
+
+const GRID = 16;
+const Z_MIN = -0.48;
+const Z_MAX = 1.03;
+const HEIGHTS = Array.from({ length: GRID + 1 }, (_, i) =>
+    Array.from({ length: GRID + 1 }, (_, j) => surf(-1 + (2 * i) / GRID, -1 + (2 * j) / GRID)));
+
+// Plain gradient descent from a corner; it rolls into the global minimum.
+const DESCENT = (() => {
+    let x = -0.75;
+    let y = 0.85;
+    const h = 1e-4;
+    const pts = [[x, y]];
+    for (let k = 0; k < 60; k++) {
+        const gx = (surf(x + h, y) - surf(x - h, y)) / (2 * h);
+        const gy = (surf(x, y + h) - surf(x, y - h)) / (2 * h);
+        x -= 0.06 * gx;
+        y -= 0.06 * gy;
+        pts.push([x, y]);
+    }
+    return pts;
+})();
+
+const LOW = [4, 121, 175];   // accent: valleys
+const HIGH = [234, 243, 249]; // pale: peaks
+const mix = (t, shade) => LOW.map((c, k) => Math.round((c + (HIGH[k] - c) * t) * shade));
+
+function useClock(running) {
+    const [t, setT] = useState(0);
+    useEffect(() => {
+        if (!running) return undefined;
+        let frame;
+        let last = performance.now();
+        const loop = (now) => {
+            setT(v => v + (now - last) / 1000);
+            last = now;
+            frame = requestAnimationFrame(loop);
+        };
+        frame = requestAnimationFrame(loop);
+        return () => cancelAnimationFrame(frame);
+    }, [running]);
+    return t;
+}
 
 function OptimisationVisual({ p, live }) {
-    const sweep = seg(p, 0.56, 0.9);
-    const lx = 112 + (OPT[0] - 112) * sweep;
-    const ly = 330 + (OPT[1] - 330) * sweep;
+    const clock = useClock(live);
+    const grow = seg(p, 0, 0.5);           // surface rises out of a flat sheet
+    const az = -0.75 + p * 0.5 + clock * 0.22;
+    const ca = Math.cos(az);
+    const sa = Math.sin(az);
+    const EL = 0.8;
+
+    const project = (x, y, z) => {
+        const X = x * ca - y * sa;
+        const Y = x * sa + y * ca;
+        return [240 + X * 138, 236 + Y * 138 * Math.sin(EL) - (z - 0.25) * grow * 120 * Math.cos(EL), Y];
+    };
+
+    const quads = useMemo(() => {
+        const pts = HEIGHTS.map((row, i) => row.map((z, j) => project(-1 + (2 * i) / GRID, -1 + (2 * j) / GRID, z)));
+        const out = [];
+        for (let i = 0; i < GRID; i++) {
+            for (let j = 0; j < GRID; j++) {
+                const a = pts[i][j];
+                const b = pts[i + 1][j];
+                const c = pts[i + 1][j + 1];
+                const d = pts[i][j + 1];
+                const z = (HEIGHTS[i][j] + HEIGHTS[i + 1][j] + HEIGHTS[i + 1][j + 1] + HEIGHTS[i][j + 1]) / 4;
+                // Light from the upper left: steeper faces facing away get darker.
+                const slope = (HEIGHTS[i + 1][j] - HEIGHTS[i][j]) * ca - (HEIGHTS[i][j + 1] - HEIGHTS[i][j]) * sa;
+                const shade = Math.min(1.04, Math.max(0.78, 0.94 - slope * 1.6 * grow));
+                const [r, g, bl] = mix((z - Z_MIN) / (Z_MAX - Z_MIN), shade);
+                out.push({
+                    depth: (a[2] + b[2] + c[2] + d[2]) / 4,
+                    d: `M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)} L${c[0].toFixed(1)} ${c[1].toFixed(1)} L${d[0].toFixed(1)} ${d[1].toFixed(1)} Z`,
+                    fill: `rgb(${r},${g},${bl})`
+                });
+            }
+        }
+        return out.sort((m, n) => m.depth - n.depth);
+        // project depends only on az and grow
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [az, grow]);
+
+    const path = DESCENT.map(([x, y]) => project(x, y, surf(x, y) + 0.03));
+    const walk = seg(p, 0.55, 0.92);
+    const upto = Math.max(1, Math.round(walk * (path.length - 1)));
+    const ball = path[upto];
+    const trail = `M${path.slice(0, upto + 1).map(q => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(' L')}`;
+    const corner = project(-1, -1, Z_MIN);
+
     return (
         <g className={live ? 'iv-live' : ''}>
-            {/* Axes */}
-            <Ink p={p} a={0} b={0.14} d="M60 360 V 30" />
-            <Ink p={p} a={0.06} b={0.2} d="M40 340 H 456" />
-            <Label p={p} a={0.12} b={0.22} x={442} y={366} size={24}>x₁</Label>
-            <Label p={p} a={0.12} b={0.22} x={30} y={42} size={24}>x₂</Label>
-
-            {/* Constraints */}
-            <Ink p={p} a={0.18} b={0.32} d="M40 159 L250 67.5" />
-            <Ink p={p} a={0.26} b={0.4} d="M150 73.6 L370 191.4" />
-            <Ink p={p} a={0.34} b={0.48} d="M315 130 L402 362" />
-
-            {/* Feasible region */}
-            <path
-                d={`M${POLY.map(v => v.join(' ')).join(' L')} Z`}
-                className="iv-region"
-                style={{ opacity: seg(p, 0.44, 0.58) }}
-            />
-
-            {/* Objective level line slides until it touches the optimal corner */}
-            <g style={{ opacity: seg(p, 0.5, 0.6), transform: `translate(${lx}px, ${ly}px)` }}>
-                <path d="M-150 -68 L150 68" className="iv-ink iv-dashed accent" />
+            <g style={{ opacity: seg(p, 0.3, 0.45) }}>
+                {[[1, -1, Z_MIN, 'x₁'], [-1, 1, Z_MIN, 'x₂'], [-1, -1, Z_MAX, 'f']].map(([x, y, z, name]) => {
+                    const e = project(x, y, z);
+                    return (
+                        <g key={name}>
+                            <path d={`M${corner[0]} ${corner[1]} L${e[0]} ${e[1]}`} className="iv-axis" />
+                            <text x={e[0] + 6} y={e[1] + 4} className="iv-text" fontSize={18}>{name}</text>
+                        </g>
+                    );
+                })}
             </g>
-
-            <Pop p={p} a={0.9} b={1}>
-                <circle cx={OPT[0]} cy={OPT[1]} r={8} className="iv-dot accent" />
-            </Pop>
-            {live && <path d={circlePath(OPT[0], OPT[1], 14)} className="iv-ink iv-solid accent iv-ping" />}
-            <Label p={p} a={0.92} b={1} x={OPT[0] + 16} y={OPT[1] - 14} size={28} accent>x*</Label>
-
-            <Label p={p} a={0.6} b={0.74} x={300} y={60} size={28}>max  cᵀx</Label>
-            <Label p={p} a={0.66} b={0.8} x={300} y={94} size={28}>s.t.  Ax ≤ b</Label>
+            <g style={{ opacity: seg(p, 0, 0.15) }}>
+                {quads.map((q, k) => <path key={k} d={q.d} fill={q.fill} className="iv-quad" />)}
+            </g>
+            {walk > 0 && (
+                <>
+                    <path d={trail} className="iv-trail" />
+                    <circle cx={path[0][0]} cy={path[0][1]} r={4} className="iv-dot" />
+                    <circle cx={ball[0]} cy={ball[1]} r={8} className="iv-ball" />
+                </>
+            )}
+            {live && <circle cx={ball[0]} cy={ball[1]} r={10} className="iv-ping-ring" />}
+            <Label p={p} a={0.6} b={0.75} x={24} y={36} size={21}>θ ← θ − η ∇f(θ)</Label>
+            <Label p={p} a={0.88} b={1} x={456} y={36} size={21} anchor="end" accent>θ* = argmin f(θ)</Label>
         </g>
     );
 }
 
-/* ---------- Statistics & ML: a fit with uncertainty ---------- */
+/* ---------- Statistics & ML: a neural network and a Bayesian update ---------- */
 
-const f = (x) => 270 - 0.3 * (x - 50) - 52 * Math.sin((x - 50) / 52);
-const band = (x) => 14 + 0.07 * (x - 60);
-const NOISE = [12, -18, 6, 21, -9, -22, 15, -4, 19, -14, 8, -20, 11, -6];
-const XS = NOISE.map((_, i) => 74 + i * 24);
-const curve = (fn, from = 64, to = 400, step = 8) => {
+const LAYERS = [3, 5, 5, 2];
+const LAYER_X = [70, 170, 270, 370];
+const nodeY = (n, k) => 122 + (k - (n - 1) / 2) * 34;
+// Fixed pseudo-random weights in (-1, 1).
+const weight = (l, i, j) => {
+    const v = Math.sin(l * 91.7 + i * 12.9898 + j * 78.233) * 43758.5453;
+    return (v - Math.floor(v)) * 2 - 1;
+};
+const EDGES = LAYERS.slice(0, -1).flatMap((n, l) =>
+    Array.from({ length: n }, (_, i) => Array.from({ length: LAYERS[l + 1] }, (_, j) => ({
+        l, w: weight(l, i, j),
+        d: `M${LAYER_X[l]} ${nodeY(n, i)} L${LAYER_X[l + 1]} ${nodeY(LAYERS[l + 1], j)}`
+    }))).flat());
+
+const gauss = (mu, sd, peak) => (x) => peak * Math.exp(-((x - mu) ** 2) / (2 * sd * sd));
+const PRIOR = gauss(220, 85, 42);
+const LIKELIHOOD = gauss(300, 46, 62);
+const POSTERIOR = gauss(284, 40, 92);
+const density = (fn) => {
     const pts = [];
-    for (let x = from; x <= to; x += step) pts.push(`${x} ${fn(x).toFixed(1)}`);
+    for (let x = 24; x <= 456; x += 6) pts.push(`${x} ${(372 - fn(x)).toFixed(1)}`);
     return `M${pts.join(' L')}`;
 };
-const FIT = curve(f);
-const BAND = (() => {
-    const upper = [];
-    const lower = [];
-    for (let x = 64; x <= 400; x += 8) {
-        upper.push(`${x} ${(f(x) - band(x)).toFixed(1)}`);
-        lower.unshift(`${x} ${(f(x) + band(x)).toFixed(1)}`);
-    }
-    return `M${upper.join(' L')} L${lower.join(' L')} Z`;
-})();
-// Predictive density at x = 400, drawn sideways.
-const BELL = (() => {
-    const mu = f(400);
-    const sd = band(400) * 0.9;
-    const pts = [];
-    for (let y = mu - 3 * sd; y <= mu + 3 * sd; y += 3) {
-        pts.push(`${(412 + 44 * Math.exp(-((y - mu) ** 2) / (2 * sd * sd))).toFixed(1)} ${y.toFixed(1)}`);
-    }
-    return `M${pts.join(' L')}`;
-})();
+const PRIOR_D = density(PRIOR);
+const LIKE_D = density(LIKELIHOOD);
+const POST_D = density(POSTERIOR);
 
 function StatisticsVisual({ p, live }) {
     return (
         <g className={live ? 'iv-live' : ''}>
-            <Ink p={p} a={0} b={0.12} d="M50 370 V 40" />
-            <Ink p={p} a={0.05} b={0.17} d="M34 354 H 466" />
-
-            <path d={BAND} className="iv-region" style={{ opacity: seg(p, 0.6, 0.76) }} />
-
-            {XS.map((x, i) => (
-                <circle
-                    key={x}
-                    cx={x}
-                    cy={f(x) + NOISE[i]}
-                    r={5}
-                    className="iv-dot iv-bob"
-                    style={{ opacity: seg(p, 0.14 + i * 0.022, 0.2 + i * 0.022), animationDelay: `${(i % 5) * 0.3}s` }}
-                />
+            {EDGES.map((e, k) => (
+                <g key={k} style={{ opacity: 0.25 + Math.abs(e.w) * 0.6 }}>
+                    <Ink
+                        p={p}
+                        a={0.04 + e.l * 0.1}
+                        b={0.18 + e.l * 0.1}
+                        className={e.w > 0 ? 'accent' : ''}
+                        style={{ strokeWidth: 0.8 + Math.abs(e.w) * 1.8 }}
+                        d={e.d}
+                    />
+                </g>
+            ))}
+            {LAYERS.map((n, l) => Array.from({ length: n }, (_, k) => (
+                <Pop key={`${l}-${k}`} p={p} a={0.02 + l * 0.1} b={0.1 + l * 0.1}>
+                    <circle
+                        cx={LAYER_X[l]}
+                        cy={nodeY(n, k)}
+                        r={11}
+                        className="iv-neuron"
+                        style={{ animationDelay: `${l * 0.28}s` }}
+                    />
+                </Pop>
+            )))}
+            <Label p={p} a={0.1} b={0.2} x={LAYER_X[0]} y={46} size={19} anchor="middle">x</Label>
+            <Label p={p} a={0.4} b={0.5} x={LAYER_X[3]} y={78} size={19} anchor="middle" accent>ŷ</Label>
+            {[0.91, 0.09].map((v, k) => (
+                <g key={v} style={{ opacity: seg(p, 0.42, 0.52) }}>
+                    <rect x={392} y={nodeY(2, k) - 6} width={v * 60} height={12} rx={4} className="iv-bar" />
+                    <text x={398 + v * 60} y={nodeY(2, k) + 5} className="iv-num">{v.toFixed(2)}</text>
+                </g>
             ))}
 
-            <Ink p={p} a={0.46} b={0.7} className="accent" d={FIT} />
-            <path d={`M404 ${f(400).toFixed(1)} H 460`} className="iv-ink iv-dashed" style={{ opacity: seg(p, 0.8, 0.86) }} />
-            <Ink p={p} a={0.78} b={0.94} className="accent" d={BELL} />
-
-            <Label p={p} a={0.7} b={0.84} x={70} y={64} size={30}>p(y | x, 𝒟)</Label>
-            <Label p={p} a={0.8} b={0.94} x={80} y={102} size={26} accent>ŷ = f(x; θ) ± σ(x)</Label>
+            <Label p={p} a={0.5} b={0.62} x={24} y={248} size={19}>p(θ | 𝒟) ∝ p(𝒟 | θ) · p(θ)</Label>
+            <Ink p={p} a={0.5} b={0.6} d="M20 372 H 460" />
+            <Ink p={p} a={0.56} b={0.72} className="iv-faint" d={PRIOR_D} />
+            <Ink p={p} a={0.64} b={0.8} d={LIKE_D} />
+            <path d={`${POST_D} L456 372 L24 372 Z`} className="iv-region" style={{ opacity: seg(p, 0.8, 0.92) }} />
+            <Ink p={p} a={0.74} b={0.92} className="accent" d={POST_D} />
+            <Label p={p} a={0.64} b={0.74} x={92} y={352} size={17}>prior</Label>
+            <Label p={p} a={0.72} b={0.82} x={370} y={318} size={17}>likelihood</Label>
+            <Label p={p} a={0.88} b={1} x={284} y={268} size={18} anchor="middle" accent>posterior</Label>
         </g>
     );
 }

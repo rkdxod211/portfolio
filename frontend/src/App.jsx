@@ -259,7 +259,7 @@ export default function App() {
                         {indicator(1)}
                     </div>
                     <Interests />
-                    <div className="page-section">
+                    <div className="page-section projects-section">
                         <Projects database={database} />
                         {indicator(3)}
                     </div>

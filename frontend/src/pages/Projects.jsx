@@ -1,101 +1,121 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Github, ExternalLink, Star, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import ProjectArt, { BLURBS } from '../projectArt';
 
 const mod = (a, n) => ((a % n) + n) % n;
-// Signed angle in (-180, 180].
-const wrap = (deg) => {
-    const d = mod(deg + 180, 360) - 180;
-    return d === -180 ? 180 : d;
-};
+const pad = (i) => String(i).padStart(2, '0');
+const reducedMotion = () =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// Projects on a slowly turning ring, like pieces in a gallery. Drag (or swipe,
-// trackpad-scroll sideways, use the arrows or ← →) to turn it.
-function Carousel({ projects, active, onActiveChange }) {
+// Letters slide up into place; remounted for each project.
+function KineticName({ text }) {
+    return (
+        <h3 className="pg-name" aria-label={text}>
+            <span aria-hidden="true">
+                {Array.from(text).map((ch, i) => (
+                    <span key={i} className="pg-letter" style={{ '--i': i }}>{ch === ' ' ? ' ' : ch}</span>
+                ))}
+            </span>
+        </h3>
+    );
+}
+
+// Full-screen gallery: a row of posters with the current one in the centre.
+// Drag, swipe, trackpad-scroll sideways, or use ← → (Enter opens the repo).
+// `pos` is the slide position (float); posters are placed relative to it.
+export default function Projects({ database }) {
+    const projects = Array.isArray(database.projects) ? database.projects : [];
     const n = projects.length;
-    const step = 360 / n;
+    const [active, setActive] = useState(0);
     const stageRef = useRef(null);
-    const ringRef = useRef(null);
-    const cardRefs = useRef([]);
-    const [size, setSize] = useState({ card: 280, radius: 600 });
+    const posterRefs = useRef([]);
+    const cursorRef = useRef(null);
+    const [spacing, setSpacing] = useState(600);
+    const m = useRef({ pos: 0, vel: 0, target: 0, dragging: false, lastX: 0, moved: 0, frame: 0 });
 
-    // Motion state lives in a ref; a rAF loop writes transforms directly.
-    const m = useRef({ rot: 0, vel: 0, target: 0, dragging: false, lastX: 0, moved: 0, frame: 0 });
+    // Loop round only when there are enough posters to hide the seam.
+    const loop = n >= 5;
 
     const apply = useCallback(() => {
-        const { rot } = m.current;
-        if (ringRef.current) {
-            ringRef.current.style.transform = `translateZ(${-size.radius}px) rotateY(${rot}deg)`;
-        }
-        cardRefs.current.forEach((el, i) => {
+        const s = m.current;
+        const skew = Math.max(-8, Math.min(8, s.vel * -60));
+        posterRefs.current.forEach((el, i) => {
             if (!el) return;
-            const rel = Math.abs(wrap(i * step + rot)) / 180; // 0 front .. 1 back
-            el.style.opacity = String(Math.max(0, 1 - rel * 1.5));
-            el.style.visibility = rel > 0.62 ? 'hidden' : 'visible';
-            el.classList.toggle('is-front', rel < 0.5 / n);
+            let d = i - s.pos;
+            if (loop) d = mod(d + n / 2, n) - n / 2;
+            const ad = Math.abs(d);
+            const scale = 1 - Math.min(ad, 1.6) * 0.2;
+            el.style.transform = `translate(-50%, -50%) translateX(${d * spacing}px) scale(${scale}) skewX(${skew}deg)`;
+            el.style.opacity = String(Math.max(0, 1 - Math.max(0, ad - 0.3) * 0.6));
+            el.style.zIndex = String(100 - Math.round(ad * 10));
+            el.style.visibility = ad > 2.6 ? 'hidden' : 'visible';
+            el.style.setProperty('--d', d.toFixed(3));
+            el.classList.toggle('is-current', ad < 0.5);
         });
-        const idx = mod(Math.round(-rot / step), n);
-        onActiveChange(idx);
-    }, [n, step, size.radius, onActiveChange]);
+        const idx = mod(Math.round(s.pos), n || 1);
+        setActive(prev => (prev === idx ? prev : idx));
+    }, [loop, n, spacing]);
 
-    // The loop reads apply through a ref so a resize mid-animation isn't stale.
     const applyRef = useRef(apply);
     applyRef.current = apply;
 
     const tick = useCallback(() => {
-        const apply = applyRef.current;
         const s = m.current;
         s.frame = 0;
         if (!s.dragging) {
-            if (Math.abs(s.vel) > 0.08) {
-                s.rot += s.vel;
-                s.vel *= 0.92;
-                s.target = Math.round(s.rot / step) * step;
+            if (Math.abs(s.vel) > 0.002) {
+                s.pos += s.vel;
+                s.vel *= 0.9;
+                s.target = Math.round(s.pos);
             } else {
                 s.vel = 0;
-                const diff = s.target - s.rot;
-                if (Math.abs(diff) < 0.02) {
-                    s.rot = s.target;
-                    apply();
+                const diff = s.target - s.pos;
+                if (Math.abs(diff) < 0.0005) {
+                    s.pos = s.target;
+                    applyRef.current();
                     return;
                 }
-                s.rot += diff * 0.12;
+                s.pos += diff * 0.12;
             }
+            if (!loop) {
+                s.pos = Math.max(-0.3, Math.min(n - 0.7, s.pos));
+                s.target = Math.max(0, Math.min(n - 1, s.target));
+            }
+        } else {
+            s.vel *= 0.85; // velocity fades while held still, so the skew relaxes
         }
-        apply();
+        applyRef.current();
         s.frame = requestAnimationFrame(tick);
-    }, [step]);
+    }, [loop, n]);
 
     const kick = useCallback(() => {
         if (!m.current.frame) m.current.frame = requestAnimationFrame(tick);
     }, [tick]);
 
-    const goTo = useCallback((idx) => {
-        const s = m.current;
-        // Shortest way round to card idx.
-        const current = Math.round(-s.rot / step);
-        const delta = wrap((idx - mod(current, n)) * step) / step;
-        s.vel = 0;
-        s.target = -(current + Math.round(delta)) * step;
-        kick();
-    }, [kick, n, step]);
-
-    const nudge = useCallback((dir) => {
+    const go = useCallback((delta) => {
         const s = m.current;
         s.vel = 0;
-        s.target = Math.round(s.target / step) * step - dir * step;
+        s.target = Math.round(s.target) + delta;
+        if (!loop) s.target = Math.max(0, Math.min(n - 1, s.target));
+        if (reducedMotion()) s.pos = s.target;
         kick();
-    }, [kick, step]);
+    }, [kick, loop, n]);
 
-    // Size the ring to the stage.
+    const goTo = useCallback((i) => {
+        const s = m.current;
+        let delta = i - mod(Math.round(s.target), n);
+        if (loop && Math.abs(delta) > n / 2) delta -= Math.sign(delta) * n;
+        go(delta);
+    }, [go, loop, n]);
+
+    // Poster spacing follows the stage size.
     useEffect(() => {
         const stage = stageRef.current;
         if (!stage) return undefined;
         const measure = () => {
-            const w = stage.clientWidth;
-            const card = Math.round(Math.min(290, Math.max(210, w * 0.6)));
-            const gap = card * 0.1;
-            const radius = n > 2 ? (card / 2 + gap) / Math.tan(Math.PI / n) : card * 0.9;
-            setSize({ card, radius: Math.max(radius, card * 0.9) });
+            const poster = posterRefs.current.find(Boolean);
+            const w = poster ? poster.offsetWidth : stage.clientWidth * 0.5;
+            setSpacing(w * (stage.clientWidth < 700 ? 0.96 : 1.04));
         };
         measure();
         const ro = new ResizeObserver(measure);
@@ -109,7 +129,7 @@ function Carousel({ projects, active, onActiveChange }) {
         return () => cancelAnimationFrame(motion.current.frame);
     }, []);
 
-    // Sideways trackpad scroll turns the ring; vertical scroll still scrolls the page.
+    // Sideways trackpad scrolling moves the row; vertical scroll still scrolls the page.
     useEffect(() => {
         const stage = stageRef.current;
         if (!stage) return undefined;
@@ -117,17 +137,16 @@ function Carousel({ projects, active, onActiveChange }) {
             if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
             e.preventDefault();
             const s = m.current;
+            s.pos += e.deltaX / spacing;
             s.vel = 0;
-            s.rot -= e.deltaX * (step / size.card) * 0.8;
-            s.target = Math.round(s.rot / step) * step;
+            s.target = Math.round(s.pos);
             kick();
         };
         stage.addEventListener('wheel', onWheel, { passive: false });
         return () => stage.removeEventListener('wheel', onWheel);
-    }, [kick, step, size.card]);
+    }, [kick, spacing]);
 
-    // Drag tracking uses window listeners (no pointer capture), so a plain
-    // click still reaches the card under the pointer.
+    // Window listeners instead of pointer capture, so a plain click still reaches the poster.
     const onPointerDown = (e) => {
         if (e.button !== 0) return;
         const s = m.current;
@@ -136,20 +155,20 @@ function Carousel({ projects, active, onActiveChange }) {
         s.moved = 0;
         s.vel = 0;
         kick();
-
         const onMove = (ev) => {
             const dx = ev.clientX - s.lastX;
             s.lastX = ev.clientX;
             s.moved += Math.abs(dx);
             if (s.moved > 6) stageRef.current?.classList.add('is-dragging');
-            const dRot = dx * (step / size.card);
-            s.rot += dRot;
-            s.vel = s.vel * 0.5 + dRot * 0.5;
+            const dPos = -dx / spacing;
+            s.pos += dPos;
+            s.vel = s.vel * 0.4 + dPos * 0.6;
         };
         const onUp = () => {
             s.dragging = false;
             stageRef.current?.classList.remove('is-dragging');
-            s.target = Math.round(s.rot / step) * step;
+            s.target = Math.round(s.pos + s.vel * 6);
+            s.vel = 0;
             kick();
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
@@ -160,149 +179,111 @@ function Carousel({ projects, active, onActiveChange }) {
         window.addEventListener('pointercancel', onUp);
     };
 
-    // A click (not the end of a drag): side card -> bring it to the front;
-    // front card -> open the repository.
-    const onCardClick = (i, project) => {
+    const open = (project) => window.open(project.githubLink, '_blank', 'noopener');
+
+    const onPosterClick = (i, project) => {
         if (m.current.moved > 6) return;
-        if (i === active) window.open(project.githubLink, '_blank', 'noopener');
+        if (i === active) open(project);
         else goTo(i);
     };
 
     const onKeyDown = (e) => {
-        if (e.key === 'ArrowRight') { e.preventDefault(); nudge(1); }
-        if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(-1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+        if (e.key === 'Enter' && projects[active]) open(projects[active]);
     };
 
+    // Round cursor that follows the mouse over the stage.
+    const onPointerMoveCursor = (e) => {
+        const el = cursorRef.current;
+        const stage = stageRef.current;
+        if (!el || !stage || e.pointerType !== 'mouse') return;
+        const r = stage.getBoundingClientRect();
+        el.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px)`;
+    };
+
+    if (n === 0) {
+        return (
+            <div className="pg">
+                <div className="pg-head"><h1>PROJECTS</h1></div>
+                <p className="projects-empty">No projects to show yet.</p>
+            </div>
+        );
+    }
+
+    const current = projects[Math.min(active, n - 1)];
+    const blurb = current.description || BLURBS[current.name.toLowerCase()] || '';
+    const year = current.pushedAt ? new Date(current.pushedAt).getFullYear() : null;
+
     return (
-        <div className="carousel">
+        <div className="pg">
+            <div className="pg-head">
+                <h1>PROJECTS</h1>
+                <div className="pg-count" aria-live="polite">
+                    (<span key={active} className="pg-count-num">{pad(active + 1)}</span> / {pad(n)})
+                </div>
+            </div>
+
             <div
-                className="carousel-stage"
+                className="pg-stage"
                 ref={stageRef}
-                style={{ '--card-w': `${size.card}px` }}
                 onPointerDown={onPointerDown}
+                onPointerMove={onPointerMoveCursor}
                 onKeyDown={onKeyDown}
                 tabIndex={0}
                 role="region"
                 aria-roledescription="carousel"
-                aria-label="Projects. Use the left and right arrow keys to browse."
+                aria-label="Projects. Left and right arrow keys browse, Enter opens the project."
             >
-                <div className="carousel-ring" ref={ringRef}>
-                    {projects.map((project, i) => (
-                        <div
-                            key={project.id}
-                            className="carousel-slot"
-                            style={{ transform: `rotateY(${i * step}deg) translateZ(${size.radius}px)` }}
-                        >
-                            <article
-                                ref={el => { cardRefs.current[i] = el; }}
-                                className="carousel-card"
-                                onClick={() => onCardClick(i, project)}
-                                aria-hidden={i !== active}
-                            >
-                                <div className="carousel-thumb" data-name={project.fullName || project.name}>
-                                    <img
-                                        src={project.thumbnail}
-                                        alt=""
-                                        draggable={false}
-                                        loading="lazy"
-                                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                    />
-                                </div>
-                                <div className="carousel-card-body">
-                                    <div className="carousel-card-no">No. {String(i + 1).padStart(2, '0')}</div>
-                                    <div className="carousel-card-name">{project.name}</div>
-                                    <div className="carousel-card-meta">
-                                        {project.language && <span><i className="lang-dot" />{project.language}</span>}
-                                        {project.role === 'contributor' && <span><Users size={13} /> {project.owner}</span>}
-                                    </div>
-                                </div>
-                            </article>
+                {projects.map((project, i) => (
+                    <div
+                        key={project.id}
+                        ref={el => { posterRefs.current[i] = el; }}
+                        className="pg-poster"
+                        onClick={() => onPosterClick(i, project)}
+                        aria-hidden={i !== active}
+                    >
+                        <div className="pg-art">
+                            <ProjectArt name={project.name} />
                         </div>
-                    ))}
-                </div>
-                <div className="carousel-floor" aria-hidden="true" />
-            </div>
-
-            <div className="carousel-controls">
-                <button className="carousel-arrow" onClick={() => nudge(-1)} aria-label="Previous project">
-                    <ArrowLeft size={20} />
-                </button>
-                <div className="carousel-ticks" role="tablist" aria-label="Choose a project">
-                    {projects.map((project, i) => (
-                        <button
-                            key={project.id}
-                            role="tab"
-                            aria-selected={i === active}
-                            aria-label={project.name}
-                            className={`carousel-tick${i === active ? ' active' : ''}`}
-                            onClick={() => goTo(i)}
-                        />
-                    ))}
-                </div>
-                <button className="carousel-arrow" onClick={() => nudge(1)} aria-label="Next project">
-                    <ArrowRight size={20} />
-                </button>
-            </div>
-        </div>
-    );
-}
-
-function Placard({ project, index, total }) {
-    const contributor = project.role === 'contributor';
-    return (
-        <div className="placard">
-            <div className="placard-head">
-                <span className="placard-count">
-                    {String(index + 1).padStart(2, '0')}<small> / {String(total).padStart(2, '0')}</small>
-                </span>
-                <span className={`placard-role${contributor ? ' contributor' : ''}`}>
-                    {contributor
-                        ? `Contributor · ${project.owner}${project.ownerType === 'Organization' ? ' (org)' : ''}`
-                        : 'My project'}
-                </span>
-            </div>
-            <h3 className="placard-name">{project.name}</h3>
-            <p className="placard-desc">{project.description || 'No description yet.'}</p>
-            <div className="placard-foot">
-                <div className="tag-list">
-                    {project.language && <span className="tool-chip">{project.language}</span>}
-                    {(project.topics || []).slice(0, 3).map(tp => <span key={tp} className="tool-chip">{tp}</span>)}
-                    {project.stars > 0 && <span className="tool-chip"><Star size={13} /> {project.stars}</span>}
-                </div>
-                <div className="placard-links">
-                    <a href={project.githubLink} target="_blank" rel="noreferrer" className="placard-btn">
-                        <Github size={18} /> GitHub
-                    </a>
-                    {project.homepage && (
-                        <a href={project.homepage} target="_blank" rel="noreferrer" className="placard-btn primary">
-                            <ExternalLink size={18} /> Live
-                        </a>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
-}
-
-export default function Projects({ database }) {
-    const projects = Array.isArray(database.projects) ? database.projects : [];
-    const [active, setActive] = useState(0);
-    const onActiveChange = useCallback((i) => setActive(prev => (prev === i ? prev : i)), []);
-
-    return (
-        <div>
-            <h1>PROJECTS</h1>
-            {projects.length === 0 ? (
-                <p className="projects-empty">No projects to show yet.</p>
-            ) : (
-                <>
-                    <div className="projects-hint">
-                        Drag to turn the ring · includes team &amp; organisation repos I've contributed to
+                        <span className="pg-tag">({pad(i + 1)})</span>
                     </div>
-                    <Carousel projects={projects} active={active} onActiveChange={onActiveChange} />
-                    <Placard key={projects[Math.min(active, projects.length - 1)].id} project={projects[Math.min(active, projects.length - 1)]} index={active} total={projects.length} />
-                </>
-            )}
+                ))}
+                <div className="pg-cursor" ref={cursorRef} aria-hidden="true">
+                    <ArrowLeft size={14} /><ArrowRight size={14} />
+                </div>
+            </div>
+
+            <div className="pg-info" key={current.id}>
+                <div className="pg-info-main">
+                    <KineticName text={current.name} />
+                    {blurb && <p className="pg-desc">{blurb}</p>}
+                </div>
+                <div className="pg-info-side">
+                    <dl className="pg-meta">
+                        {current.language && (<><dt>Stack</dt><dd>{current.language}</dd></>)}
+                        {year && (<><dt>Updated</dt><dd>{year}</dd></>)}
+                    </dl>
+                    <div className="pg-links">
+                        <a href={current.githubLink} target="_blank" rel="noreferrer" className="pg-link">
+                            GitHub <ArrowUpRight size={18} />
+                        </a>
+                        {current.homepage && (
+                            <a href={current.homepage} target="_blank" rel="noreferrer" className="pg-link primary">
+                                Live <ArrowUpRight size={18} />
+                            </a>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            <div className="pg-foot">
+                <button className="pg-arrow" onClick={() => go(-1)} aria-label="Previous project"><ArrowLeft size={18} /></button>
+                <div className="pg-progress" aria-hidden="true">
+                    <span style={{ width: `${((active + 1) / n) * 100}%` }} />
+                </div>
+                <button className="pg-arrow" onClick={() => go(1)} aria-label="Next project"><ArrowRight size={18} /></button>
+            </div>
         </div>
     );
 }

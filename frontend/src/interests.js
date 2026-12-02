@@ -1,5 +1,5 @@
 // Areas of interest, shown one at a time in the Interests section.
-// `focus`: lead (bold) + rest. `why`: the handwritten question beside the title.
+// `focus`: the specific areas within each field. `why`: the handwritten question beside the title.
 export const INTERESTS = [
     {
         key: 'security',
@@ -7,8 +7,8 @@ export const INTERESTS = [
         title: 'Security & Privacy',
         why: 'Why does a secret stay secret, even against a quantum computer?',
         focus: [
-            { lead: 'Cryptography', rest: 'especially post-quantum cryptography' },
-            { lead: 'Network security', rest: 'including attacks, defenses, and secure protocols' }
+            'Post-quantum cryptography',
+            'Network attacks, defenses & secure protocols'
         ]
     },
     {
@@ -17,18 +17,18 @@ export const INTERESTS = [
         title: 'Quantum Computing',
         why: 'Why can amplitudes compute what bits cannot?',
         focus: [
-            { lead: 'Quantum algorithms', rest: '' },
-            { lead: 'Models of quantum computation', rest: '' }
+            'Quantum algorithms',
+            'Models of quantum computation'
         ]
     },
     {
         key: 'optimisation',
         short: 'Optimisation',
         title: 'Mathematical Modelling & Optimisation',
-        why: 'Why is the best answer so often hiding at a corner?',
+        why: 'Where is the lowest point, and how fast can we get there?',
         focus: [
-            { lead: 'Formulating real-world problems', rest: 'with decision variables, constraints, and objectives' },
-            { lead: 'Combinatorial optimisation', rest: 'and efficient algorithms' }
+            'Turning real-world problems into variables, constraints & objectives',
+            'Combinatorial optimisation & efficient algorithms'
         ]
     },
     {
@@ -37,8 +37,8 @@ export const INTERESTS = [
         title: 'Statistical Modelling & Machine Learning',
         why: 'Why does a model work, and how sure should we be?',
         focus: [
-            { lead: 'Mathematical foundations', rest: 'of machine learning' },
-            { lead: 'Probabilistic and stochastic modelling', rest: 'for prediction under uncertainty' }
+            'Mathematical foundations of machine learning',
+            'Probabilistic & stochastic modelling under uncertainty'
         ]
     }
 ];
