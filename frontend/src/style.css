@@ -1946,7 +1946,6 @@ button.contact-action:hover {
 
 .carousel {
     position: relative;
-    margin: 0 calc(-1 * var(--side-pad));
 }
 
 .carousel-stage {
