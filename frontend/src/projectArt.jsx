@@ -21,6 +21,11 @@ export const BLURBS = {
     'madcrime': 'Madison crime incidents, scraped and mapped.'
 };
 
+// Live links for repos whose GitHub "Website" field is empty.
+export const HOMEPAGES = {
+    'etai-website': 'https://etai.studio'
+};
+
 function Frame({ bg = '#eef4f9', children, uid }) {
     return (
         <svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice" className="art" aria-hidden="true">

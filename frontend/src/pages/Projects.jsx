@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
-import ProjectArt, { BLURBS } from '../projectArt';
+import ProjectArt, { BLURBS, HOMEPAGES } from '../projectArt';
 
 const mod = (a, n) => ((a % n) + n) % n;
 const pad = (i) => String(i).padStart(2, '0');
@@ -214,6 +214,7 @@ export default function Projects({ database }) {
     const current = projects[Math.min(active, n - 1)];
     const blurb = current.description || BLURBS[current.name.toLowerCase()] || '';
     const year = current.pushedAt ? new Date(current.pushedAt).getFullYear() : null;
+    const homepage = current.homepage || HOMEPAGES[current.name.toLowerCase()] || '';
 
     return (
         <div className="pg">
@@ -268,8 +269,8 @@ export default function Projects({ database }) {
                         <a href={current.githubLink} target="_blank" rel="noreferrer" className="pg-link">
                             GitHub <ArrowUpRight size={18} />
                         </a>
-                        {current.homepage && (
-                            <a href={current.homepage} target="_blank" rel="noreferrer" className="pg-link primary">
+                        {homepage && (
+                            <a href={homepage} target="_blank" rel="noreferrer" className="pg-link primary">
                                 Live <ArrowUpRight size={18} />
                             </a>
                         )}
