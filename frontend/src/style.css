@@ -2010,10 +2010,30 @@ button.contact-action:hover {
 }
 
 .carousel-thumb {
+    position: relative;
     aspect-ratio: 2 / 1;
     background: var(--chip);
     border-bottom: 1px solid var(--line);
     overflow: hidden;
+}
+
+/* Shown under the image, so it appears if the preview fails to load */
+.carousel-thumb::before {
+    content: attr(data-name);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 0 16px;
+    text-align: center;
+    font-family: 'Caveat', cursive;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--accent);
+}
+
+.carousel-thumb img {
+    position: relative;
 }
 
 .carousel-thumb img {

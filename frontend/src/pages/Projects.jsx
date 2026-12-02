@@ -199,8 +199,14 @@ function Carousel({ projects, active, onActiveChange }) {
                                 onClick={() => onCardClick(i, project)}
                                 aria-hidden={i !== active}
                             >
-                                <div className="carousel-thumb">
-                                    <img src={project.thumbnail} alt="" draggable={false} loading="lazy" />
+                                <div className="carousel-thumb" data-name={project.fullName || project.name}>
+                                    <img
+                                        src={project.thumbnail}
+                                        alt=""
+                                        draggable={false}
+                                        loading="lazy"
+                                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                    />
                                 </div>
                                 <div className="carousel-card-body">
                                     <div className="carousel-card-no">No. {String(i + 1).padStart(2, '0')}</div>
