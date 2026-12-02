@@ -9,7 +9,7 @@ export const TOOL_CATEGORIES = [
 ];
 
 export default function About({ database }) {
-    const sortedEducation = database.education 
+    const sortedEducation = database.education
         ? [...database.education].sort((a, b) => a.display_order - b.display_order)
         : [];
     const tools = database.about.tools || {};
@@ -17,39 +17,39 @@ export default function About({ database }) {
     return (
         <div>
             <h1>ABOUT ME</h1>
-            <h2>EDUCATION</h2>
-            <div className="experience-box">
-                {sortedEducation.map((edu) => (
-                    <div key={edu.id} className="experience-item">
-                        <div className="experience-title">
-                            {edu.institution} ({edu.period})
-                        </div>
-                        <div className="experience-detail">
-                            {edu.degree}
-                        </div>
-                    </div>
-                ))}
-            </div>
-            <h2>INTERESTS</h2>
-            <div className="experience-box">
-                <p style={{ fontSize: '20px', color: 'var(--text)', margin: 0 }}>
-                    {database.about.interests}
-                </p>
-            </div>
-            <h2>TOOLS</h2>
-            <div className="tool-grid">
-                {TOOL_CATEGORIES.map(({ key, label }) => {
-                    const items = splitList(tools[key]);
-                    if (items.length === 0) return null;
-                    return (
-                        <div key={key} className="tool-card">
-                            <div className="tool-category">{label}</div>
-                            <div className="tag-list">
-                                {items.map(item => <span key={item} className="tool-chip">{item}</span>)}
+            <div className="about-grid">
+                <div>
+                    <h2>EDUCATION</h2>
+                    <div className="experience-box">
+                        {sortedEducation.map((edu) => (
+                            <div key={edu.id} className="experience-item">
+                                <div className="experience-title">
+                                    {edu.institution} ({edu.period})
+                                </div>
+                                <div className="experience-detail">
+                                    {edu.degree}
+                                </div>
                             </div>
-                        </div>
-                    );
-                })}
+                        ))}
+                    </div>
+                </div>
+                <div>
+                    <h2>TOOLS</h2>
+                    <div className="tool-grid">
+                        {TOOL_CATEGORIES.map(({ key, label }) => {
+                            const items = splitList(tools[key]);
+                            if (items.length === 0) return null;
+                            return (
+                                <div key={key} className="tool-card">
+                                    <div className="tool-category">{label}</div>
+                                    <div className="tag-list">
+                                        {items.map(item => <span key={item} className="tool-chip">{item}</span>)}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
             </div>
         </div>
     );

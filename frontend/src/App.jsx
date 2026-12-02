@@ -1,13 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import TopNav from './components/TopNav';
 import Home from './pages/Home';
 import About from './pages/About';
+import Interests from './pages/Interests';
 import Projects from './pages/Projects';
 import Research from './pages/Research';
 import Experience from './pages/Experience';
 import Contact from './pages/Contact';
 import Login from './pages/Login';
 import Admin from './pages/Admin';
+import Loader from './components/Loader';
 import './style.css';
 import { getToken, setToken } from './adminApi';
 import { fetchAssets } from './siteAssets';
@@ -46,24 +48,29 @@ export default function App() {
     const [loading, setLoading] = useState(true);
     const [assets, setAssets] = useState(null); // server values { key: url | null }; null until loaded
     const ready = !loading && assets !== null;
+    const [loaderGone, setLoaderGone] = useState(false);
+    const [loadedCount, setLoadedCount] = useState(0); // requests finished, for the loading screen
+    const LOAD_STEPS = 7;
+    const hideLoader = useCallback(() => setLoaderGone(true), []);
     const scrollContainerRef = useRef(null);
-    const pages = ['home', 'about', 'projects', 'research', 'experience', 'contact'];
+    const pages = ['home', 'about', 'interests', 'projects', 'research', 'experience', 'contact'];
 
     useEffect(() => {
-        fetchAssets().then(setAssets);
+        fetchAssets().then(a => { setLoadedCount(c => c + 1); setAssets(a); });
     }, []);
 
     useEffect(() => {
         const fetchData = async () => {
             try {
                 
+                const track = (promise) => promise.finally(() => setLoadedCount(c => c + 1));
                 const [aboutRes, experienceRes, contactRes, projectsRes, educationRes, research] = await Promise.all([
-                    fetch('/api/content/about'),
-                    fetch('/api/content/experience'),
-                    fetch('/api/content/contact'),
-                    fetch('/api/projects'),
-                    fetch('/api/content/education'),
-                    fetchResearch()
+                    track(fetch('/api/content/about')),
+                    track(fetch('/api/content/experience')),
+                    track(fetch('/api/content/contact')),
+                    track(fetch('/api/projects')),
+                    track(fetch('/api/content/education')),
+                    track(fetchResearch())
                 ]);
 
                 const about = await aboutRes.json();
@@ -195,21 +202,17 @@ export default function App() {
         setDatabase(newData);
     };
 
-    if (!ready) {
-        return (
-            <div style={{
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                height: '100vh',
-                fontSize: '32px',
-                color: 'white',
-                fontFamily: 'Exo 2'
-            }}>
-                Loading...
-            </div>
-        );
-    }
+    const loader = !loaderGone && (
+        <Loader
+            progress={Math.min(1, loadedCount / LOAD_STEPS)}
+            ready={ready}
+            onDone={hideLoader}
+        />
+    );
+
+    // Same wrapper as the site below, so the loader stays mounted when data arrives.
+    if (!ready) return <div className="app-container">{loader}</div>;
+
     if (viewMode === 'login') {
         return <Login onLogin={handleLogin} onClose={handleBackToSite} />;
     }
@@ -227,8 +230,16 @@ export default function App() {
         );
     }
 
+    // Bouncing "next section" arrow, shown only on the current section.
+    const indicator = (index) => currentPage === index && (
+        <div className="scroll-indicator" onClick={scrollToNext}>
+            <span style={{ fontSize: '48px' }}>⌄</span>
+        </div>
+    );
+
     return (
         <div className="app-container">
+            {loader}
             <TopNav 
                 currentPage={currentPage} 
                 scrollToPage={scrollToPage}
@@ -241,43 +252,24 @@ export default function App() {
                 <div className="scroll-container" ref={scrollContainerRef}>
                     <div className="page-section">
                         <Home />
-                        {currentPage === 0 && (
-                            <div className="scroll-indicator" onClick={scrollToNext}>
-                                <span style={{ fontSize: '48px' }}>⌄</span>
-                            </div>
-                        )}
+                        {indicator(0)}
                     </div>
                     <div className="page-section">
                         <About database={database} />
-                        {currentPage === 1 && (
-                            <div className="scroll-indicator" onClick={scrollToNext}>
-                                <span style={{ fontSize: '48px' }}>⌄</span>
-                            </div>
-                        )}
+                        {indicator(1)}
                     </div>
+                    <Interests />
                     <div className="page-section">
                         <Projects database={database} />
-                        {currentPage === 2 && (
-                            <div className="scroll-indicator" onClick={scrollToNext}>
-                                <span style={{ fontSize: '48px' }}>⌄</span>
-                            </div>
-                        )}
+                        {indicator(3)}
                     </div>
                     <div className="page-section">
                         <Research database={database} />
-                        {currentPage === 3 && (
-                            <div className="scroll-indicator" onClick={scrollToNext}>
-                                <span style={{ fontSize: '48px' }}>⌄</span>
-                            </div>
-                        )}
+                        {indicator(4)}
                     </div>
                     <div className="page-section">
                         <Experience database={database} resumeUrl={assets.resume || null} />
-                        {currentPage === 4 && (
-                            <div className="scroll-indicator" onClick={scrollToNext}>
-                                <span style={{ fontSize: '48px' }}>⌄</span>
-                            </div>
-                        )}
+                        {indicator(5)}
                     </div>
                     <div className="page-section">
                         <Contact database={database} onBackToTop={() => scrollToPage(0)} />

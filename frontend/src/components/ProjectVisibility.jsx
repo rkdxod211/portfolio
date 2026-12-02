@@ -75,7 +75,8 @@ export default function ProjectVisibility() {
             </div>
 
             <p style={{ fontSize: '16px', fontWeight: 400, lineHeight: 1.5, color: '#1d3557', margin: '0 0 16px' }}>
-                Projects come from your public GitHub repositories. Check the ones you want to show
+                Projects come from your public GitHub repositories and the public repos (personal or
+                organisation) you've committed to or opened pull requests on. Check the ones you want to show
                 on the site. New repos appear here automatically and are shown until you uncheck them.
             </p>
 
@@ -98,9 +99,7 @@ export default function ProjectVisibility() {
                                     <th>Show</th>
                                     <th>Name</th>
                                     <th>Description</th>
-                                    <th>Likes</th>
-                                    <th>Views</th>
-                                    <th>Downloads</th>
+                                    <th>Role</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -126,13 +125,11 @@ export default function ProjectVisibility() {
                                                 rel="noreferrer"
                                                 onClick={(e) => e.stopPropagation()}
                                             >
-                                                {p.name}
+                                                {p.fullName || p.name}
                                             </a>
                                         </td>
                                         <td>{p.description || <em style={{ opacity: 0.6 }}>No description</em>}</td>
-                                        <td>{p.likes}</td>
-                                        <td>{p.views}</td>
-                                        <td>{p.downloads}</td>
+                                        <td>{p.role === 'owner' ? 'Owner' : `Contributor · ${p.owner}`}</td>
                                     </tr>
                                 ))}
                             </tbody>

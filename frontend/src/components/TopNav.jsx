@@ -4,6 +4,7 @@ import { Lock } from 'lucide-react';
 const LABELS = {
     home: 'HOME',
     about: 'ABOUT ME',
+    interests: 'INTERESTS',
     projects: 'PROJECTS',
     research: 'RESEARCH',
     experience: 'EXPERIENCE',

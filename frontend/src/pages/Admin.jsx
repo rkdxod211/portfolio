@@ -195,24 +195,6 @@ export default function Admin({ database, assets, onAssetsChange, onUpdateDataba
                     )}
                 </div>
 
-                <div className="form-group">
-                    <label className="admin-label">Interests</label>
-                    {editMode.about ? (
-                        <textarea
-                            value={editedData.about.interests}
-                            onChange={(e) => setEditedData({
-                                ...editedData,
-                                about: { ...editedData.about, interests: e.target.value }
-                            })}
-                            className="admin-textarea"
-                        />
-                    ) : (
-                        <div className="admin-display-box">
-                            {editedData.about.interests}
-                        </div>
-                    )}
-                </div>
-
                 <h3 className="subsection-title">Tools</h3>
                 {TOOL_CATEGORIES.map(({ key, label }) => (
                     <div className="form-group" key={key}>
